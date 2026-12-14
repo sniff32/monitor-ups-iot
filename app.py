@@ -5,9 +5,9 @@ from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
 lock = threading.RLock()
-users = {'demo@monitor.local': {'password': generate_password_hash(os.getenv('DEMO_PASSWORD','DemoUPS2026')), 'admin': True, 'org': None}}
+users = {'dayala@gmail.com': {'password': generate_password_hash(os.getenv('DEMO_PASSWORD','123456789')), 'admin': True, 'org': None}}
 tokens = {}
-catalog = {'organizations': [{'id':'demo','name':'Cliente demostración','business_description':'Datos simulados'}], 'projects':[{'id':'demo','organization_id':'demo','name':'Proyecto UPS'}], 'members':[], 'devices':[{'device_id':f'UPS-{i:03}','project_id':'demo','display_name':f'UPS {i:02}','description':'Equipo simulado'} for i in range(1,5)]}
+catalog = {'organizations': [{'id':'demo','name':'Cliente demostración','business_description':'Datos simulados'}], 'projects':[{'id':'demo','organization_id':'demo','name':'Proyecto UPS'}], 'members':[], 'devices':[{'device_id':f'UPS-{i:03}','project_id':'demo','display_name':f'UPS {i:02}','description':'Equipo simulado'} for i in range(1,5)] + [{'device_id':'102026568942','project_id':'demo','display_name':'102026568942','description':'Equipo simulado - red estable'}]}
 def user():
     return users.get(tokens.get(request.headers.get('Authorization','').removeprefix('Bearer ')))
 @app.get('/')
@@ -83,6 +83,8 @@ def telemetry():
         t=now-j
         for i,v in enumerate(devices):
             phase=t/15+i*2; outage=(t+i*37)%240<12
-            rows.append(dict(id=f"{v['device_id']}-{t}",device_id=v['device_id'],sequence=t,received_at=datetime.fromtimestamp(t*5,timezone.utc).isoformat(),status='ON_BATTERY' if outage else 'ONLINE',input_voltage=0 if outage else round(127+3*math.sin(phase),1),output_voltage=round(120+math.sin(phase),1),battery_voltage=round(25.5+math.sin(phase/4)-(2 if outage else 0),2),load_percent=round(45+20*math.sin(phase/3),1),temperature_c=round(29+3*math.sin(phase/5),1),frequency=60,alarm=int(outage)))
+            stable=v['device_id']=='102026568942'
+            if stable: outage=False
+            rows.append(dict(id=f"{v['device_id']}-{t}",device_id=v['device_id'],sequence=t,received_at=datetime.fromtimestamp(t*5,timezone.utc).isoformat(),status='ON_BATTERY' if outage else 'ONLINE',input_voltage=0 if outage else round(127+(0.15 if stable else 3)*math.sin(phase),1),output_voltage=round(120+(0.08 if stable else 1)*math.sin(phase),1),battery_voltage=round(27.2+0.02*math.sin(phase/80) if stable else 25.5+math.sin(phase/4)-(2 if outage else 0),2),load_percent=round(32+0.3*math.sin(phase/20) if stable else 45+20*math.sin(phase/3),1),temperature_c=round(26+0.2*math.sin(phase/30) if stable else 29+3*math.sin(phase/5),1),frequency=60,alarm=int(outage)))
     start=max(0,int(request.args.get('start',0))); end=min(start+1000,int(request.args.get('end',999))+1)
     return jsonify(rows[start:end])
