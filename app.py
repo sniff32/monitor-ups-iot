@@ -84,7 +84,9 @@ def telemetry():
         for i,v in enumerate(devices):
             phase=t/15+i*2; outage=(t+i*37)%240<12
             stable=v['device_id']=='102026568942'
+            abnormal=v['device_id']=='UPS-004'
             if stable: outage=False
-            rows.append(dict(id=f"{v['device_id']}-{t}",device_id=v['device_id'],sequence=t,received_at=datetime.fromtimestamp(t*5,timezone.utc).isoformat(),status='ON_BATTERY' if outage else 'ONLINE',input_voltage=0 if outage else round(127+(0.15 if stable else 3)*math.sin(phase),1),output_voltage=round(120+(0.08 if stable else 1)*math.sin(phase),1),battery_voltage=round(27.2+0.02*math.sin(phase/80) if stable else 25.5+math.sin(phase/4)-(2 if outage else 0),2),load_percent=round(32+0.3*math.sin(phase/20) if stable else 45+20*math.sin(phase/3),1),temperature_c=round(26+0.2*math.sin(phase/30) if stable else 29+3*math.sin(phase/5),1),frequency=60,alarm=int(outage)))
+            if abnormal: outage=t%180<65
+            rows.append(dict(id=f"{v['device_id']}-{t}",device_id=v['device_id'],sequence=t,received_at=datetime.fromtimestamp(t*5,timezone.utc).isoformat(),status='ON_BATTERY' if outage else 'ONLINE',input_voltage=0 if outage else round(127+(0.15 if stable else 19 if abnormal else 3)*math.sin(phase),1),output_voltage=round(120+(0.08 if stable else 7 if abnormal else 1)*math.sin(phase),1),battery_voltage=round(27.2+0.02*math.sin(phase/80) if stable else (25.8-5.5*(t%180)/65 if outage else 25.8-5.5*(180-t%180)/115) if abnormal else 25.5+math.sin(phase/4)-(2 if outage else 0),2),load_percent=round(32+0.3*math.sin(phase/20) if stable else 91+8*math.sin(phase/3) if abnormal else 45+20*math.sin(phase/3),1),temperature_c=round(26+0.2*math.sin(phase/30) if stable else 48+7*math.sin(phase/5) if abnormal else 29+3*math.sin(phase/5),1),frequency=60,alarm=int(outage or abnormal)))
     start=max(0,int(request.args.get('start',0))); end=min(start+1000,int(request.args.get('end',999))+1)
     return jsonify(rows[start:end])
