@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a8fc5">
   <title>Monitor UPS IoT | WiMobile</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  
   <style>
     :root {
       color-scheme: light;
@@ -1122,16 +1122,26 @@
   </main>
 
   <script>
-    const config = { url: {{ supabase_url|tojson }}, key: {{ supabase_publishable_key|tojson }}, error: {{ configuration_error|tojson }} };
-    // La sesión vive solo en esta pestaña: recargar conserva acceso; cerrar la pestaña/navegador obliga a iniciar sesión de nuevo.
-    const client = config.url && config.key ? supabase.createClient(config.url, config.key, {
-      auth: {
-        storage: window.sessionStorage,
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true
-      }
-    }) : null;
+    const config = {error:''};
+    let demoSession = JSON.parse(sessionStorage.getItem('ups-demo-session') || 'null');
+    let authListener = ()=>{};
+    async function api(path, body) {
+      try {
+        const response = await fetch(path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+(demoSession?.access_token||'')},...(body===undefined?{}:{body:JSON.stringify(body)})});
+        const data=await response.json();
+        return response.ok?{data,error:null}:{data:null,error:new Error(data.error||'Error HTTP '+response.status)};
+      } catch(error){return {data:null,error};}
+    }
+    const client = {
+      auth:{
+        async signInWithPassword(credentials){const result=await api('/api/demo/login',credentials);if(!result.error){demoSession=result.data;sessionStorage.setItem('ups-demo-session',JSON.stringify(demoSession));authListener('SIGNED_IN',demoSession);}return result;},
+        async signOut(){await api('/api/demo/logout',{});demoSession=null;sessionStorage.removeItem('ups-demo-session');authListener('SIGNED_OUT',null);},
+        async onAuthStateChange(callback){authListener=callback;if(demoSession){const result=await api('/api/demo/session');if(result.error){demoSession=null;sessionStorage.removeItem('ups-demo-session');}}callback('INITIAL_SESSION',demoSession);}
+      },
+      rpc(name,params={}){return api('/api/demo/rpc/'+name,params);},
+      from(){let start=0,end=999,ids=null;return {select(){return this;},order(){return this;},range(a,b){start=a;end=b;return this;},in(key,values){ids=values;return this;},then(resolve,reject){return api('/api/demo/telemetry?start='+start+'&end='+end).then(r=>{if(ids&&r.data)r.data=r.data.filter(v=>ids.includes(v.device_id));return resolve(r);},reject);}};},
+      channel(){return {on(){return this;},subscribe(){return this;}};}
+    };
     const login = document.querySelector('#login');
     const dashboard = document.querySelector('#dashboard');
     const logout = document.querySelector('#logout');
@@ -2077,6 +2087,7 @@
       }
     });
 
+    message.textContent = 'Demostración: demo@monitor.local / DemoUPS2026';
     logout.addEventListener('click', () => client.auth.signOut());
     document.querySelector('#refresh').addEventListener('click', () => loadRecords(true));
 
